@@ -285,11 +285,22 @@ return function(Config)
 	LockedIcon.ImageLabel.ImageColor3 = Color3.new(1, 1, 1)
 	LockedIcon.ImageLabel.ImageTransparency = 0.4
 
+	-- Locked titles are free-form messages ("This element is not available on
+	-- Solara, needs ..."), so they must wrap instead of growing into one very
+	-- wide line that pushes the lock icon off the element.
+	-- The label is the second child of the horizontal lock row, after the
+	-- 20px icon + 8px gap. The row has 12px horizontal padding on both sides,
+	-- so the label width is parent - (12 + 20 + 8 + 12) = parent - 52.
 	local LockedTitle = New("TextLabel", {
 		Text = "Locked",
-		TextSize = 18,
+		TextSize = 16,
 		FontFace = Font.new(Creator.Font, Enum.FontWeight.Medium),
-		AutomaticSize = "XY",
+		AutomaticSize = "Y",
+		TextWrapped = true,
+		TextXAlignment = "Center",
+		TextYAlignment = "Center",
+		RichText = false,
+		Size = UDim2.new(1, -52, 0, 0),
 		BackgroundTransparency = 1,
 		TextColor3 = Color3.new(1, 1, 1),
 		TextTransparency = 0.05,
@@ -305,6 +316,9 @@ return function(Config)
 
 	local Locked, LockedTable = NewRoundFrame(Element.UICorner, "Squircle", {
 		Size = UDim2.new(1, 0, 1, 0),
+		AutomaticSize = "Y",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
 		ImageTransparency = 0.25,
 		ImageColor3 = Color3.new(0, 0, 0),
 		Visible = false,
@@ -319,6 +333,12 @@ return function(Config)
 		}),
 		LockedIcon,
 		LockedTitle,
+		New("UIPadding", {
+			PaddingTop = UDim.new(0, 10),
+			PaddingLeft = UDim.new(0, 12),
+			PaddingRight = UDim.new(0, 12),
+			PaddingBottom = UDim.new(0, 10),
+		}),
 	}, nil, true)
 
 	local HighlightOutline, HighlightOutlineTable = NewRoundFrame(Element.UICorner, "Squircle-Outline", {

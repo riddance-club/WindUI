@@ -185,13 +185,16 @@ function TabModule.New(Config, UIScale)
 		if Tab.IconColor then
 			Icon.ImageLabel.ImageColor3 = Tab.IconColor
 		end
-		if not Tab.IconShape then
+		-- IconShape only changes the look when there is also a fill color.
+		-- Without one, fall back to the plain icon instead of leaving the icon
+		-- unparented (which made the tab show no icon at all).
+		if not Tab.IconShape or not Tab.IconColor then
 			Icon.Parent = Tab.UIElements.Main.Frame
 			Tab.UIElements.Icon = Icon
 			Icon.ImageLabel.ImageTransparency = not Tab.Locked and 0 or 0.7
 			TextOffset = -16 - 2 - (Window.UIPadding / 2)
 			Tab.UIElements.Main.Frame.TextLabel.Size = UDim2.new(1, TextOffset, 0, 0)
-		elseif Tab.IconColor then
+		else
 			local _IconBG = Creator.NewRoundFrame(
 				Tab.IconShape ~= "Circle" and (Tab.UICorner + 5 - (2 + (Window.UIPadding / 4))) or 9999,
 				"Squircle",

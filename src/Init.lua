@@ -15,7 +15,7 @@ local WindUI = {
 	Version = "0.0.0",
 	-- Bumped per local build so you can verify which file is actually loaded:
 	-- print(WindUI.Build)
-	Build = "2026-11-21-flat-effects",
+	Build = "2026-11-30-locked-wrap-icons",
 
 	Services = require("./utils/services/Init"),
 

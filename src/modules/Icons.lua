@@ -27,18 +27,112 @@ local PackLoaders = {
 	end,
 }
 
+-- Upstream WindUI downloads the packs from the Icons repository at runtime.
+-- The bundled packs are the fast path; this is the recovery path for a build
+-- where the Icons submodule was not checked out (the pack require fails).
+local FailedPacks = {}
+
+local function FetchPack(packName)
+	if type(packName) ~= "string" or not packName:match("^[%w_%-]+$") then
+		return nil
+	end
+
+	local url = "https://raw.githubusercontent.com/Footagesus/Icons/refs/heads/main/"
+		.. packName
+		.. "/dist/Icons.lua"
+
+	local source
+	local ok = pcall(function()
+		if game and game.HttpGet then
+			source = game:HttpGet(url)
+		else
+			source = game:GetService("HttpService"):GetAsync(url)
+		end
+	end)
+	if not ok or type(source) ~= "string" then
+		return nil
+	end
+
+	local chunk
+	ok, chunk = pcall(loadstring, source)
+	if not ok or type(chunk) ~= "function" then
+		return nil
+	end
+
+	local pack
+	ok, pack = pcall(chunk)
+	if not ok or type(pack) ~= "table" then
+		return nil
+	end
+	return pack
+end
+
 local Packs = setmetatable({}, {
 	__index = function(self, packName)
 		local Loader = PackLoaders[packName]
 		if not Loader then
 			return nil
 		end
+		if FailedPacks[packName] then
+			return nil
+		end
 
-		local Pack = Loader()
+		local ok, Bundled = pcall(Loader)
+		local Pack = ok and type(Bundled) == "table" and Bundled or nil
+		if not Pack then
+			Pack = FetchPack(packName)
+		end
+		if not Pack then
+			FailedPacks[packName] = true
+			warn(
+				"[ WindUI.Icons ] Could not load icon pack '"
+					.. tostring(packName)
+					.. "' (bundled data missing and the Icons repository was unreachable)"
+			)
+			return nil
+		end
+
 		rawset(self, packName, Pack)
 		return Pack
 	end,
 })
+
+-- Some packs are flat maps (name -> "rbxassetid://...") and some use the
+-- { Icons = ..., Spritesheets = ... } form. AddIcons merges into both.
+local function NormalizePack(pack)
+	if type(pack) ~= "table" then
+		return pack
+	end
+	if pack.Icons then
+		pack.Spritesheets = pack.Spritesheets or {}
+		return pack
+	end
+
+	local normalized = { Icons = {}, Spritesheets = {} }
+	for name, value in next, pack do
+		if type(name) == "string" then
+			if type(value) == "string" and value:find("rbxassetid://", 1, true) then
+				normalized.Icons[name] = {
+					Image = value,
+					ImageRectSize = Vector2.new(0, 0),
+					ImageRectPosition = Vector2.new(0, 0),
+				}
+				normalized.Spritesheets[value] = value
+			elseif type(value) == "table" and value.Image ~= nil then
+				local imageId = type(value.Image) == "number" and ("rbxassetid://" .. tostring(value.Image))
+					or tostring(value.Image)
+				normalized.Icons[name] = {
+					Image = imageId,
+					ImageRectSize = value.ImageRectSize or Vector2.new(0, 0),
+					ImageRectPosition = value.ImageRectPosition or Vector2.new(0, 0),
+					Parts = value.Parts,
+				}
+				normalized.Spritesheets[imageId] = imageId
+			end
+		end
+	end
+	return normalized
+end
 
 local IconModule = {
 	IconsType = "lucide",
@@ -65,11 +159,19 @@ function IconModule.AddIcons(packName, iconsData)
 		return
 	end
 
-	if not IconModule.Icons[packName] then
-		IconModule.Icons[packName] = {
+	local iconSet = IconModule.Icons[packName]
+	if iconSet == nil then
+		iconSet = {
 			Icons = {},
 			Spritesheets = {},
 		}
+		IconModule.Icons[packName] = iconSet
+	else
+		-- Flat packs (for example the bundled solar/lucide data) have no
+		-- .Icons / .Spritesheets tables. Normalize them once so custom icons
+		-- can be merged in, instead of indexing a nil table.
+		iconSet = NormalizePack(iconSet)
+		IconModule.Icons[packName] = iconSet
 	end
 
 	for iconName, iconValue in pairs(iconsData) do
@@ -79,13 +181,13 @@ function IconModule.AddIcons(packName, iconsData)
 				imageId = "rbxassetid://" .. tostring(iconValue)
 			end
 
-			IconModule.Icons[packName].Icons[iconName] = {
+			iconSet.Icons[iconName] = {
 				Image = imageId,
 				ImageRectSize = Vector2.new(0, 0),
 				ImageRectPosition = Vector2.new(0, 0),
 				Parts = nil,
 			}
-			IconModule.Icons[packName].Spritesheets[imageId] = imageId
+			iconSet.Spritesheets[imageId] = imageId
 		elseif type(iconValue) == "table" then
 			if iconValue.Image and iconValue.ImageRectSize and iconValue.ImageRectPosition then
 				local imageId = iconValue.Image
@@ -93,15 +195,15 @@ function IconModule.AddIcons(packName, iconsData)
 					imageId = "rbxassetid://" .. tostring(imageId)
 				end
 
-				IconModule.Icons[packName].Icons[iconName] = {
+				iconSet.Icons[iconName] = {
 					Image = imageId,
 					ImageRectSize = iconValue.ImageRectSize,
 					ImageRectPosition = iconValue.ImageRectPosition,
 					Parts = iconValue.Parts,
 				}
 
-				if not IconModule.Icons[packName].Spritesheets[imageId] then
-					IconModule.Icons[packName].Spritesheets[imageId] = imageId
+				if not iconSet.Spritesheets[imageId] then
+					iconSet.Spritesheets[imageId] = imageId
 				end
 			else
 				warn("AddIcons: Invalid spritesheet data format for icon '" .. iconName .. "'")
@@ -131,13 +233,19 @@ function IconModule.Icon(Icon, Type, DefaultFormat)
 	local targetName = iconName
 
 	local iconSet = IconModule.Icons[targetType]
+	local iconData = iconSet and iconSet.Icons and iconSet.Icons[targetName]
 
-	if iconSet and iconSet.Icons and iconSet.Icons[targetName] then
+	if iconData then
+		local spritesheet = iconSet.Spritesheets and iconSet.Spritesheets[tostring(iconData.Image)] or iconData.Image
 		return {
-			iconSet.Spritesheets[tostring(iconSet.Icons[targetName].Image)],
-			iconSet.Icons[targetName],
+			spritesheet or iconData.Image,
+			iconData,
 		}
-	elseif iconSet and iconSet[targetName] and string.find(iconSet[targetName], "rbxassetid://") then
+	elseif
+		iconSet
+		and type(iconSet[targetName]) == "string"
+		and string.find(iconSet[targetName], "rbxassetid://", 1, true)
+	then
 		return DefaultFormat
 				and {
 					iconSet[targetName],
@@ -176,6 +284,27 @@ function IconModule.Image(IconConfig)
 	end
 
 	local IconLabel = IconModule.Icon2(Icon.Icon, Icon.Type)
+	if not IconLabel then
+		-- Unknown icon or a pack that could not be loaded. Return an invisible
+		-- label instead of erroring so one bad icon cannot take down a tab.
+		local IconFrame
+		if IconModule.New then
+			IconFrame = IconModule.New("ImageLabel", {
+				Size = Icon.Size,
+				BackgroundTransparency = 1,
+				Image = "",
+				ImageTransparency = 1,
+			})
+		else
+			IconFrame = Instance.new("ImageLabel")
+			IconFrame.Size = Icon.Size
+			IconFrame.BackgroundTransparency = 1
+			IconFrame.Image = ""
+			IconFrame.ImageTransparency = 1
+		end
+		Icon.IconFrame = IconFrame
+		return Icon
+	end
 	local isrbxassetid = typeof(IconLabel) == "string" and string.find(IconLabel, "rbxassetid://")
 
 	if IconModule.New then

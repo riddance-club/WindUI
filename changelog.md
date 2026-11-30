@@ -10,3 +10,6 @@
 - fixed [Window](https://footagesus.github.io/treehub-web/docs/windui/window) Drag with multiple fingers (#79)
 - added `ProgressBar` element (#95 by [BitRevenant](https://github.com/BitRevenant)) [Github PR](https://github.com/Footagesus/WindUI/pull/95)
 - fixed `Dropdown.Locked` (#94 by [BitRevenant](https://github.com/BitRevenant)) [Github PR](https://github.com/Footagesus/WindUI/pull/94)
+- fixed locked element titles not wrapping (long `LockedTitle` messages now wrap and keep the lock icon visible)
+- fixed tab icons disappearing when `IconShape` was used without `IconColor`
+- fixed `Creator.AddIcons` for flat icon packs (solar, lucide, ...) and recover missing icon packs from the original Icons repository
