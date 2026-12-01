@@ -295,7 +295,10 @@ return function(Config)
 		Text = "Locked",
 		TextSize = 16,
 		FontFace = Font.new(Creator.Font, Enum.FontWeight.Medium),
-		AutomaticSize = "Y",
+		-- AutomaticSize on a wrapped TextLabel collapses back to one line in
+		-- the nested element layout, so the height is fitted after layout
+		-- instead (see FitLockedTitle below).
+		AutomaticSize = "None",
 		TextWrapped = true,
 		TextXAlignment = "Center",
 		TextYAlignment = "Center",
@@ -340,6 +343,41 @@ return function(Config)
 			PaddingBottom = UDim.new(0, 10),
 		}),
 	}, nil, true)
+
+	-- Wrapped TextLabels that sit inside the nested element layout report a
+	-- single line when AutomaticSize is enabled, so grow the label until the
+	-- text fits, then settle on the measured height.
+	local LockedTitleWidth
+	local ForceFitLockedTitle
+	local function FitLockedTitle()
+		local Width = LockedTitle.AbsoluteSize.X
+		if Width <= 1 then
+			return
+		end
+		if not ForceFitLockedTitle and LockedTitleWidth and math.abs(Width - LockedTitleWidth) < 1 then
+			return
+		end
+		ForceFitLockedTitle = false
+		LockedTitleWidth = Width
+
+		local LineHeight = math.max(LockedTitle.TextSize + 4, 1)
+		local Height = LineHeight
+		LockedTitle.Size = UDim2.new(1, -52, 0, Height)
+
+		for _ = 1, 12 do
+			if LockedTitle.TextFits then
+				local Bounds = LockedTitle.TextBounds
+				if Bounds.Y > 0 then
+					LockedTitle.Size = UDim2.new(1, -52, 0, math.ceil(Bounds.Y) + 2)
+				end
+				return
+			end
+			Height = Height + LineHeight
+			LockedTitle.Size = UDim2.new(1, -52, 0, Height)
+		end
+	end
+
+	local FitLockedConnection
 
 	local HighlightOutline, HighlightOutlineTable = NewRoundFrame(Element.UICorner, "Squircle-Outline", {
 		Size = UDim2.new(1, 0, 1, 0),
@@ -609,6 +647,19 @@ return function(Config)
 		Locked.Active = true
 		Locked.Visible = true
 		LockedTitle.Text = newtitle or "Locked"
+
+		ForceFitLockedTitle = true
+		FitLockedTitle()
+		if not FitLockedConnection then
+			FitLockedConnection = Creator.AddSignal(
+				LockedTitle:GetPropertyChangedSignal("AbsoluteSize"),
+				FitLockedTitle
+			)
+		end
+		task.defer(function()
+			ForceFitLockedTitle = true
+			FitLockedTitle()
+		end)
 	end
 
 	function Element:Unlock()

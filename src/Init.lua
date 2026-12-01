@@ -15,7 +15,7 @@ local WindUI = {
 	Version = "0.0.0",
 	-- Bumped per local build so you can verify which file is actually loaded:
 	-- print(WindUI.Build)
-	Build = "2026-11-30-locked-wrap-icons",
+	Build = "2026-12-01-locked-wrap-fit",
 
 	Services = require("./utils/services/Init"),
 

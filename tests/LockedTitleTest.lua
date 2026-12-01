@@ -22,6 +22,8 @@ local Toggle = Tab:Toggle({
 	LockedTitle = LongTitle,
 })
 
+task.wait(0.25)
+
 local Locked = Toggle.ToggleFrame.UIElements.Locked
 assert(Locked and Locked.Visible, "locked overlay is not visible")
 
@@ -41,7 +43,9 @@ end
 assert(LockedTitle, "locked overlay has no title label")
 assert(LockedTitle.Text == LongTitle, "locked title text was not applied")
 assert(LockedTitle.TextWrapped == true, "locked title is not text wrapped")
-assert(LockedTitle.AutomaticSize == Enum.AutomaticSize.Y, "locked title must grow vertically")
+assert(LockedTitle.AutomaticSize == Enum.AutomaticSize.None, "locked title height must be fitted explicitly")
+assert(LockedTitle.TextFits == true, "locked title height was not fitted for the wrapped text")
+assert(LockedTitle.TextBounds.Y > LockedTitle.TextSize, "locked title did not wrap to multiple lines")
 assert(LockedTitle.Size.X.Scale == 1, "locked title must use the available width")
 assert(
 	LockedTitle.Size.X.Offset <= -(20 + 8 + 24),
